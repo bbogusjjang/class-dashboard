@@ -1,0 +1,1614 @@
+<!DOCTYPE html>
+<!--
+  학급 성장 대시보드 (동료 선생님 공유용 템플릿)
+  - 사용법: 제목, 과목, 쪽수는 화면에서 바로 클릭해 고칠 수 있습니다. 고친 내용은 각자의 브라우저에만 저장됩니다.
+  - 학교에 맞게 바꿀 곳 (코드에서 검색하세요)
+    1) 날씨 위치: fetchWeatherAndAirAirQuality(37.5640, 126.8310) → 학교 위도·경도
+    2) 시간표 시각: defaultTimetable 의 start / end
+    3) 6교시 요일: isThursday (기본값은 목요일에만 6교시 표시)
+    4) 종 시각 보정: 화면의 [🔔 종 설정] 버튼
+-->
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>학급 성장 대시보드</title>
+    <link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        :root {
+            --panel-bg: rgba(255, 255, 255, 0.85); 
+            --panel-border: rgba(255, 255, 255, 0.9);
+            --shadow: 0 10px 30px rgba(0, 0, 0, 0.08);
+            --text-main: #2d3436;
+        }
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        body {
+            margin: 0;
+            padding: 1.5rem;
+            height: 100vh;
+            font-family: 'Pretendard', sans-serif;
+            color: var(--text-main);
+            background: linear-gradient(135deg, #a8edea 0%, #fed6e3 100%);
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+            overflow: hidden;
+        }
+
+        /* ---------------- 상단 헤더 ---------------- */
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 1.2rem 2.5rem;
+            background: var(--panel-bg);
+            border: 2px solid #ffffff;
+            border-radius: 1.5rem;
+            box-shadow: var(--shadow);
+        }
+
+        .title {
+            font-size: 2.6rem;
+            font-weight: 800;
+            margin: 0;
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            background: linear-gradient(120deg, #ff6b6b, #ff9e2c);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            cursor: text;
+            user-select: text;
+        }
+
+        .title:focus {
+            outline: 2px dashed #ff9e2c;
+            border-radius: 5px;
+            padding: 0 5px;
+        }
+
+        .title-icon {
+            -webkit-text-fill-color: initial;
+            user-select: none;
+        }
+
+        .widget-group {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 1.5rem;
+            font-size: 1.6rem;
+            font-weight: 700;
+            align-items: center;
+        }
+
+        .widget-item {
+            display: flex;
+            align-items: center;
+            gap: 0.8rem;
+            background: #f1f2f6;
+            color: #2f3542;
+            padding: 1rem 1.6rem;
+            border-radius: 1rem;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.05);
+            border: 1px solid #dfe4ea;
+        }
+
+        .clock-widget {
+            background: #ff7f50;
+            color: white;
+            border: none;
+            box-shadow: 0 4px 12px rgba(255, 127, 80, 0.4);
+            font-size: 1.8rem;
+        }
+
+        /* ---------------- 메인 컨텐츠 ---------------- */
+        .main-content {
+            display: flex;
+            gap: 1.5rem;
+            flex: 1;
+            height: calc(100vh - 100px - 3rem);
+        }
+
+        .section {
+            background: var(--panel-bg);
+            border: 2px solid #ffffff;
+            border-radius: 1.8rem;
+            padding: 2rem 2.5rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1.2rem;
+            box-shadow: var(--shadow);
+            transition: all 0.4s cubic-bezier(0.25, 0.8, 0.25, 1);
+        }
+
+        .left-panel {
+            /* 왼쪽 시간표 패널 50%로 확장 */
+            flex: 0 0 50%; 
+            max-width: 50%;
+            background: rgba(255, 252, 235, 0.9);
+            overflow: hidden;
+        }
+        
+        .left-panel.collapsed {
+            flex: 0 0 0%;
+            max-width: 0%;
+            padding-left: 0;
+            padding-right: 0;
+            border-left-width: 0;
+            border-right-width: 0;
+            margin: 0;
+            opacity: 0;
+        }
+
+        .right-panel {
+            flex: 1; 
+            background: rgba(240, 248, 255, 0.9);
+        }
+
+        .section-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 0.5rem;
+            flex-shrink: 0;
+            background: #ffffff;
+            padding: 1.2rem 2rem;
+            border-radius: 1.2rem;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+            min-height: 5rem;
+        }
+
+        .section-title {
+            font-size: 2.2rem;
+            font-weight: 800;
+            margin: 0;
+            color: #2d3436;
+        }
+
+        .subtitle-hint {
+            font-size: 1.3rem;
+            color: #747d8c;
+            font-weight: 600;
+        }
+
+        /* 컨트롤 버튼 (시간표 접기/펴기) */
+        .toggle-panel-btn {
+            background: #ff6b81;
+            color: white;
+            border: none;
+            padding: 0.6rem 1.0rem;
+            border-radius: 0.8rem;
+            font-weight: 700;
+            font-size: 1.2rem;
+            cursor: pointer;
+            box-shadow: 0 2px 4px rgba(255, 107, 129, 0.3);
+            transition: all 0.3s;
+            margin-left: auto;
+        }
+        .toggle-panel-btn:hover {
+            background: #ff4757;
+            transform: translateY(-2px);
+        }
+
+        /* 종 설정 버튼 */
+        .bell-setting-btn {
+            background: #a29bfe;
+            color: white;
+            border: none;
+            padding: 0.6rem 1.0rem;
+            border-radius: 0.8rem;
+            font-weight: 700;
+            font-size: 1.2rem;
+            cursor: pointer;
+            box-shadow: 0 2px 4px rgba(162, 155, 254, 0.4);
+            transition: all 0.3s;
+            white-space: nowrap;
+        }
+        .bell-setting-btn:hover {
+            background: #6c5ce7;
+            transform: translateY(-2px);
+        }
+
+        /* 종 설정 모달 */
+        #bellSettingModal {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: rgba(0,0,0,0.5);
+            z-index: 10000;
+            display: none;
+            justify-content: center;
+            align-items: center;
+            backdrop-filter: blur(4px);
+        }
+        .bell-modal-box {
+            background: white;
+            padding: 3rem 4rem;
+            border-radius: 2rem;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.3);
+            min-width: 420px;
+            text-align: center;
+        }
+        .bell-modal-box h3 {
+            font-size: 2.4rem;
+            font-weight: 900;
+            margin: 0 0 0.6rem 0;
+            color: #2d3436;
+        }
+        .bell-modal-box p {
+            font-size: 1.4rem;
+            color: #747d8c;
+            margin: 0 0 2.5rem 0;
+            line-height: 1.6;
+        }
+        .bell-input-row {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 1rem;
+            margin-bottom: 2rem;
+        }
+        .bell-input-row label {
+            font-size: 1.8rem;
+            font-weight: 700;
+            color: #2d3436;
+            white-space: nowrap;
+        }
+        .bell-input-row input[type="number"] {
+            width: 9rem;
+            font-size: 3rem;
+            font-weight: 900;
+            text-align: center;
+            border: 3px solid #a29bfe;
+            border-radius: 1rem;
+            padding: 0.6rem;
+            font-family: inherit;
+            color: #6c5ce7;
+            outline: none;
+        }
+        .bell-input-row input[type="number"]:focus {
+            border-color: #6c5ce7;
+            box-shadow: 0 0 0 3px rgba(108,92,231,0.2);
+        }
+        .bell-modal-preview {
+            background: #f1f0ff;
+            border-radius: 1.2rem;
+            padding: 1.2rem 2rem;
+            margin-bottom: 2rem;
+            font-size: 1.5rem;
+            color: #6c5ce7;
+            font-weight: 700;
+            line-height: 1.7;
+        }
+        .bell-modal-btn-row {
+            display: flex;
+            gap: 1rem;
+            justify-content: center;
+        }
+        .bell-modal-btn-row button {
+            padding: 1rem 2.5rem;
+            border: none;
+            border-radius: 1rem;
+            font-size: 1.6rem;
+            font-weight: 800;
+            cursor: pointer;
+            font-family: inherit;
+            transition: all 0.2s;
+        }
+        .btn-confirm {
+            background: #6c5ce7;
+            color: white;
+            box-shadow: 0 4px 10px rgba(108,92,231,0.3);
+        }
+        .btn-confirm:hover { background: #5a4bd1; transform: translateY(-2px); }
+        .btn-cancel {
+            background: #dfe4ea;
+            color: #57606f;
+        }
+        .btn-cancel:hover { background: #ced6e0; }
+
+        /* 페이지 토글 스위치 */
+        .pages-toggle-wrap {
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+            font-size: 1.6rem;
+            font-weight: 800;
+            color: #57606f;
+            background: #f1f2f6;
+            padding: 0.6rem 1.2rem;
+            border-radius: 1rem;
+            cursor: pointer;
+        }
+
+        .pages-toggle-wrap input[type="checkbox"] {
+            width: 2rem;
+            height: 2rem;
+            cursor: pointer;
+            accent-color: #2ed573;
+        }
+
+        /* ------ 왼쪽: 시간표 (최대한 크게) ------ */
+        .timetable {
+            display: flex;
+            flex-direction: column;
+            gap: 0.6rem; /* 교시 간 간격 축소 */
+            overflow-y: auto;
+            padding-top: 2rem; /* 뱃지 잘림 방지용 위쪽 여백 */
+            padding-right: 1.5rem; /* 활성 칸 우측 테두리 잘림 방지 */
+            height: 100%;
+        }
+
+        .timetable::-webkit-scrollbar { width: 10px; }
+        .timetable::-webkit-scrollbar-thumb { background-color: #ced6e0; border-radius: 5px; }
+
+        .time-slot {
+            display: flex;
+            align-items: center;
+            padding: 0.8rem 1.0rem;
+            background: #ffffff;
+            border-radius: 1.2rem;
+            transition: all 0.3s;
+            border-left: 8px solid #dfe4ea;
+            gap: 1.0rem;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.03);
+            flex-wrap: nowrap; 
+            position: relative;
+        }
+
+        @keyframes pulseActiveSuper {
+            0% { box-shadow: 0 8px 20px rgba(255, 71, 87, 0.3), 0 0 0 0 rgba(255, 71, 87, 0.5); border-color: #ff4757; }
+            50% { box-shadow: 0 8px 20px rgba(255, 71, 87, 0.3), 0 0 0 20px rgba(255, 71, 87, 0); border-color: #ff6347; }
+            100% { box-shadow: 0 8px 20px rgba(255, 71, 87, 0.3), 0 0 0 0 rgba(255, 71, 87, 0); border-color: #ff4757; }
+        }
+
+        @keyframes popBounce {
+            0% { transform: translateY(0) scale(1); }
+            100% { transform: translateY(-5px) scale(1.1); }
+        }
+
+        /* 현재 교시 더욱 빵빵하게 */
+        .time-slot.active {
+            background: linear-gradient(90deg, #ffeaa7 0%, #fff9e6 100%);
+            border: 3px solid #ff4757;
+            border-left: 14px solid #ff4757; 
+            transform: scale(1.01) translateX(2px); 
+            animation: pulseActiveSuper 1.5s infinite; 
+            z-index: 10;
+            padding: 1.0rem 1.2rem; /* 활성 칸 여백 축소 */
+        }
+
+        /* 팝업 뱃지 */
+        .time-slot.active::before {
+            content: '🚨 현재 진행중';
+            position: absolute;
+            top: -16px;
+            left: 10px;
+            background: #ff4757;
+            color: #ffffff;
+            padding: 0.4rem 1.2rem;
+            border-radius: 2rem;
+            font-size: 1.4rem;
+            font-weight: 900;
+            box-shadow: 0 5px 15px rgba(255, 71, 87, 0.5);
+            animation: popBounce 0.6s infinite alternate cubic-bezier(0.68, -0.55, 0.265, 1.55);
+            z-index: 15;
+            pointer-events: none;
+        }
+
+        /* 팝업 뱃지 (준비시간) */
+        .time-slot.active.preparing::before {
+            content: '🔔 준비하세요';
+            background: #ffa502;
+            box-shadow: 0 5px 15px rgba(255, 165, 2, 0.5);
+        }
+
+        /* 기본 글씨 크기 확대 */
+        .slot-period {
+            font-weight: 800;
+            font-size: 2.2rem; /* 교시명 축소 */
+            color: #ff6b81; 
+            width: 6.5rem; /* 글씨가 커진 만큼 넓이 확보된 것 축소 */
+            flex-shrink: 0;
+            text-align: center;
+        }
+        .slot-time {
+            font-size: 1.5rem;
+            color: #57606f;
+            font-weight: 700;
+            background: #dfe4ea;
+            padding: 0.6rem 0.8rem;
+            border-radius: 0.8rem;
+            white-space: normal;
+            text-align: center;
+            line-height: 1.2;
+        }
+        .editable-text {
+            cursor: text;
+            user-select: text;
+            -webkit-user-select: text;
+            outline: none;
+            padding: 0.4rem 0.6rem;
+            border-radius: 0.6rem;
+            transition: all 0.2s;
+            border: 1px dashed transparent;
+        }
+        .editable-text:hover { border-color: #ced6e0; }
+        .editable-text:focus {
+            background: #ffffff !important;
+            color: #2d3436 !important;
+            border-color: #1e90ff !important;
+            box-shadow: 0 0 0 3px rgba(30, 144, 255, 0.2);
+        }
+        .slot-subject {
+            font-weight: 800;
+            font-size: 3.0rem; /* 과목명 축소 */
+            color: #fff;
+            background: #70a1ff; 
+            padding: 0.6rem 1.4rem;
+            border-radius: 1rem;
+            min-width: 9rem;
+            text-align: center;
+        }
+        .slot-content {
+            font-weight: 700;
+            font-size: 1.8rem; /* 내용 축소 */
+            color: #2f3542;
+            flex: 1; 
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .slot-pages-wrap {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            background: #2ed573;
+            color: #ffffff;
+            padding: 0.6rem 1.4rem;
+            border-radius: 1rem;
+            font-size: 2.2rem; /* 쪽수 크기 복구 및 확대 */
+            font-weight: 800;
+            white-space: nowrap;
+            box-shadow: 0 3px 6px rgba(46, 213, 115, 0.3);
+            margin-right: 0.5rem;
+        }
+
+        /* 현재 교시 특대 사이즈 */
+        .time-slot.active .slot-period {
+            font-size: 2.8rem; 
+            color: #ff3f34;
+            width: 8rem;
+        }
+        .time-slot.active .slot-time {
+            font-size: 1.2rem;
+            background: #ff6b81;
+            color: white;
+            padding: 0.4rem 0.6rem;
+        }
+        .time-slot.active .slot-subject {
+            font-size: 3.8rem; 
+            min-width: 11rem;
+            padding: 0.8rem 1.6rem;
+        }
+        .time-slot.active .slot-content {
+            font-size: 2.2rem; 
+            font-weight: 800;
+            color: #2d3436;
+        }
+        .time-slot.active .slot-pages-wrap {
+            font-size: 2.0rem; 
+            padding: 0.6rem 1.2rem;
+        }
+
+        .per-slot-toggle {
+            position: absolute;
+            right: 1.5rem;
+            bottom: 0.8rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(241, 242, 246, 0.6);
+            border-radius: 0.6rem;
+            padding: 0.4rem 0.6rem;
+            cursor: pointer;
+            gap: 0.4rem;
+            font-size: 1.3rem;
+            font-weight: 700;
+            color: #57606f;
+            transition: all 0.2s;
+            z-index: 5;
+            opacity: 0.4;
+        }
+        .per-slot-toggle:hover {
+            opacity: 1;
+            background: rgba(241, 242, 246, 1);
+        }
+        .per-slot-toggle input[type="checkbox"] {
+            width: 1.6rem;
+            height: 1.6rem;
+            cursor: pointer;
+            accent-color: #2ed573;
+        }
+
+        .lunch-banner {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 1.5rem; /* 점심시간 배너 줄임 */
+            background: #e8f5e9;
+            border-radius: 1.5rem;
+            border: 3px dashed #7bed9f;
+            font-size: 2.6rem;
+            font-weight: 800;
+            color: #2ed573;
+            box-shadow: 0 4px 6px rgba(46, 213, 115, 0.1);
+        }
+        .lunch-banner.active {
+            background: #2ed573;
+            color: #ffffff;
+            border: 4px solid #2ed573;
+            transform: scale(1.02);
+            box-shadow: 0 10px 20px rgba(46, 213, 115, 0.4);
+            animation: pulseActiveSuper 1.5s infinite;
+        }
+
+        /* ------ 오른쪽: 상황별 체크리스트 ------ */
+        .situation-buttons {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.8rem;
+        }
+
+        .sit-btn {
+            padding: 0.6rem 0.8rem;
+            background: #ffffff;
+            border: 2px solid #dfe4ea;
+            border-radius: 0.8rem;
+            font-family: inherit;
+            font-size: 1.2rem;
+            font-weight: 800;
+            color: #57606f;
+            cursor: pointer;
+            transition: all 0.3s;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.03);
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+            flex: 1 1 calc(33% - 0.8rem);
+            justify-content: center;
+            white-space: nowrap;
+        }
+
+        .sit-btn:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 6px 12px rgba(0,0,0,0.08);
+            border-color: #b2bec3;
+        }
+
+        .sit-btn.active {
+            background: #1e90ff;
+            color: #ffffff;
+            border-color: #1e90ff;
+            box-shadow: 0 6px 15px rgba(30, 144, 255, 0.3);
+        }
+
+        .progress-wrapper {
+            position: relative;
+            background: #ffffff;
+            height: 3rem;
+            border-radius: 1.5rem;
+            box-shadow: inset 0 2px 8px rgba(0,0,0,0.1);
+            overflow: hidden;
+            flex-shrink: 0;
+            margin: 0.8rem 0;
+            border: 1px solid #dfe4ea;
+        }
+
+        .progress-bar {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, #1e90ff 0%, #70a1ff 100%);
+            border-radius: 1.5rem;
+            transition: width 0.8s cubic-bezier(0.34, 1.56, 0.64, 1);
+            position: relative;
+        }
+
+        .progress-text {
+            position: absolute;
+            right: 1.5rem;
+            top: 50%;
+            transform: translateY(-50%);
+            font-size: 1.4rem;
+            font-weight: 800;
+            color: #fff;
+            text-shadow: 0 1px 3px rgba(0,0,0,0.5);
+        }
+
+        .checklist {
+            display: flex;
+            flex-direction: column;
+            gap: 0.8rem;
+            flex: 1;
+            overflow-y: auto;
+            padding-right: 0.5rem;
+        }
+        
+        .checklist::-webkit-scrollbar { width: 8px; }
+        .checklist::-webkit-scrollbar-thumb { background-color: #ced6e0; border-radius: 4px; }
+
+        .check-item {
+            display: flex;
+            align-items: center;
+            background: #ffffff;
+            padding: 1.2rem 1.6rem;
+            border-radius: 1.2rem;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+            border: 2px solid #dfe4ea;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.03);
+            min-height: 60px;
+        }
+
+        .check-item:hover {
+            transform: translateY(-2px);
+            border-color: #1e90ff;
+        }
+
+        .check-item.active {
+            background: #f0f8ff; 
+            border-color: #1e90ff;
+            box-shadow: 0 6px 15px rgba(30, 144, 255, 0.15);
+        }
+
+        .checkbox {
+            width: 2.8rem;
+            height: 2.8rem;
+            border-radius: 0.8rem;
+            border: 3px solid #b2bec3;
+            margin-right: 1.2rem;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            transition: all 0.3s;
+            background: #fff;
+            flex-shrink: 0;
+        }
+
+        .check-item.active .checkbox {
+            background: #1e90ff;
+            border-color: #1e90ff;
+        }
+
+        .check-icon {
+            color: white;
+            font-size: 2.0rem;
+            opacity: 0;
+            transform: scale(0) rotate(-45deg);
+        }
+        .check-item.active .check-icon {
+            opacity: 1;
+            transform: scale(1) rotate(0deg);
+        }
+
+        .check-label {
+            font-size: 2.2rem; /* 체크리스트 글씨 100% 해상도에 맞춰 축소 */
+            font-weight: 800;
+            color: #2f3542;
+            line-height: 1.4;
+            flex: 1; 
+        }
+        .check-item.active .check-label {
+            color: #1e90ff;
+        }
+
+        .delete-btn {
+            font-size: 1.6rem;
+            color: #ff4757;
+            background: #ffeaa7;
+            padding: 0.6rem 1.2rem;
+            border-radius: 0.8rem;
+            opacity: 0.4;
+            transition: all 0.2s;
+            margin-left: 1.5rem;
+        }
+        .delete-btn:hover {
+            opacity: 1;
+            background: #ff4757;
+            color: #ffffff;
+        }
+
+        .add-item-box {
+            display: flex;
+            gap: 1rem;
+            margin-top: auto;
+            padding: 1rem 0 0.5rem 0;
+        }
+
+        .add-item-box input {
+            flex: 1;
+            padding: 1.2rem 1.5rem;
+            border: 2px solid #dfe4ea;
+            border-radius: 1.2rem;
+            font-size: 1.8rem;
+            font-family: inherit;
+            font-weight: 700;
+            background: rgba(255,255,255,0.7);
+        }
+        .add-item-box input:focus {
+            outline: none;
+            border-color: #1e90ff;
+            background: #ffffff;
+        }
+
+        .add-item-box button {
+            background: #2ed573;
+            color: white;
+            border: none;
+            border-radius: 1.2rem;
+            padding: 0 2rem;
+            font-size: 2.2rem;
+            cursor: pointer;
+            box-shadow: 0 4px 6px rgba(46, 213, 115, 0.2);
+            transition: all 0.2s;
+        }
+        .add-item-box button:hover {
+            background: #26de81;
+            transform: translateY(-2px);
+        }
+
+        /* 선생님 안내 게시판 전용 스타일 */
+        .notice-board {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            margin-top: 1.5rem;
+            animation: fadeIn 0.4s ease;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .notice-board textarea {
+            flex: 1;
+            width: 100%;
+            border: 4px dashed #747d8c;
+            border-radius: 1.8rem;
+            background: #ffffff;
+            padding: 3rem;
+            font-size: 4rem; /* 매우 큰 글씨 */
+            font-weight: 900;
+            font-family: inherit;
+            color: #2d3436;
+            resize: none;
+            outline: none;
+            line-height: 1.4;
+            transition: all 0.3s;
+            box-shadow: inset 0 2px 10px rgba(0,0,0,0.03);
+        }
+
+        .notice-board textarea:focus {
+            border-color: #ff9e2c;
+            background: #fffcf5;
+            box-shadow: 0 0 0 5px rgba(255, 158, 44, 0.2);
+        }
+
+        .notice-board textarea::placeholder {
+            color: #bdc3c7;
+            font-weight: 600;
+        }
+
+        /* ---------------- 타이머 오버레이 ---------------- */
+        #countdownOverlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.75);
+            z-index: 9999;
+            display: none;
+            justify-content: center;
+            align-items: center;
+            backdrop-filter: blur(8px);
+        }
+
+        .countdown-box {
+            background: rgba(255, 255, 255, 0.98);
+            padding: 4rem 8rem;
+            border-radius: 3rem;
+            text-align: center;
+            box-shadow: 0 30px 60px rgba(0,0,0,0.4), inset 0 0 0 6px #ff4757;
+            animation: popInTimer 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            position: relative;
+            overflow: hidden;
+        }
+
+        @keyframes popInTimer {
+            0% { transform: scale(0.8) translateY(50px); opacity: 0; }
+            100% { transform: scale(1) translateY(0); opacity: 1; }
+        }
+
+        #countdownTitle {
+            font-size: 5rem;
+            font-weight: 900;
+            color: #2d3436;
+            margin: 0 0 1.5rem 0;
+        }
+
+        #countdownNumber {
+            font-size: 15rem;
+            font-weight: 900;
+            color: #ff4757;
+            line-height: 1;
+            text-shadow: 0 10px 25px rgba(255, 71, 87, 0.3);
+            font-variant-numeric: tabular-nums;
+        }
+
+        @keyframes timerPulse {
+            0% { transform: scale(1.1); }
+            100% { transform: scale(1); }
+        }
+
+        .pulse-anim {
+            animation: timerPulse 0.5s ease-out;
+        }
+    </style>
+</head>
+<body>
+
+    <header class="header">
+        <h1 class="title">
+            <span class="title-icon">👩‍🏫</span> 
+            <span id="pageTitleText" contenteditable="true" onblur="updateTitle()">우리 반</span>
+        </h1>
+        <div class="widget-group">
+            <div class="widget-item clock-widget">
+                ⏱️ <span id="clockText">00:00:00</span>
+            </div>
+            <div class="widget-item" id="dateWidget">
+                📅 <span>00.00 (요일)</span>
+            </div>
+            <div class="widget-item" id="weatherBox" title="날씨 및 미세먼지 (자동 업데이트)">
+                <span id="weatherIcon">⏳</span> 
+                <span id="weatherTemp">로딩중...</span> 
+                | 
+                <span id="weatherDustIcon">⏳</span> 
+                <span id="weatherDust">로딩중...</span>
+            </div>
+        </div>
+    </header>
+
+    <main class="main-content">
+        
+        <!-- 왼쪽 패널: 시간표 (50%로 확장됨) -->
+        <section class="section left-panel" id="timetablePanel">
+            <div class="timetable" id="timetable" style="padding-top: 0;">
+                <!-- 자바스크립트로 렌더링 됨 -->
+            </div>
+        </section>
+
+        <!-- 오른쪽 패널: 상황별 체크리스트 및 선생님 안내 -->
+        <section class="section right-panel">
+            <!-- 프로그레스 바 영역 -->
+            <div class="progress-wrapper" id="progressWrapper" style="margin-top: 0.5rem;">
+                <div class="progress-bar" id="currentBar"></div>
+                <div class="progress-text" id="currentText">0%</div>
+            </div>
+
+            <!-- 체크리스트 영역 -->
+            <div class="checklist" id="currentChecklist" style="margin-bottom: 1.5rem;">
+                <!-- 자바스크립트로 렌더링 됨 -->
+            </div>
+
+            <!-- 선생님 알림판 영역 (평소엔 숨김) -->
+            <div id="noticeBoard" class="notice-board" style="display:none; flex: 1; margin-bottom: 1.5rem;">
+                <textarea id="noticeInput" placeholder="" oninput="saveNotice()"></textarea>
+            </div>
+
+            <!-- 상단에 있던 메뉴 버튼 및 토글 버튼을 컨텐츠 밑으로 이동 -->
+            <div class="bottom-controls" style="display: flex; gap: 0.8rem; margin-top: auto; padding-top: 1.5rem; border-top: 2px dashed #dfe4ea; align-items: stretch;">
+                <div class="situation-buttons" id="situationButtons" style="flex: 1; margin-bottom: 0;">
+                    <!-- 자바스크립트로 렌더링 됨 -->
+                </div>
+                <button class="toggle-panel-btn" id="toggleCollapseBtn" onclick="toggleTimetable()" style="margin: 0; display: flex; align-items: center; justify-content: center; height: auto;">시간표 ◀</button>
+                <button class="bell-setting-btn" onclick="openBellSetting()">🔔 종 설정</button>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- 종 설정 모달 -->
+    <div id="bellSettingModal">
+        <div class="bell-modal-box">
+            <h3>🔔 수업 종 설정</h3>
+            <p>실제 종이 정시 기준으로 <strong>언제</strong> 울리나요?<br>타이머는 종이 울리기 <strong>20초 전</strong>부터 나타납니다.</p>
+            <div class="bell-input-row">
+                <label>정시보다</label>
+                <input type="number" id="bellOffsetInput" min="0" max="120" value="38" oninput="updateBellPreview()">
+                <label>초</label>
+                <select id="bellDirectionSelect" onchange="updateBellPreview()" style="font-size:1.8rem; font-weight:700; border:3px solid #a29bfe; border-radius:1rem; padding:0.5rem 0.8rem; color:#6c5ce7; font-family:inherit; outline:none; cursor:pointer;">
+                    <option value="early">빠름 ⏩</option>
+                    <option value="late">늦음 ⏪</option>
+                </select>
+            </div>
+            <div class="bell-modal-preview" id="bellPreviewText"></div>
+            <div class="bell-modal-btn-row">
+                <button class="btn-cancel" onclick="closeBellSetting()">취소</button>
+                <button class="btn-confirm" onclick="saveBellSetting()">✅ 저장</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 오른쪽 아래 고정 종 설정 버튼 -->
+    <button onclick="openBellSetting()" style="position:fixed; bottom:1.5rem; right:1.5rem; z-index:10000; padding:0.5rem 1rem; font-size:1rem; font-family:'Pretendard',sans-serif; font-weight:600; background:rgba(162,155,254,0.85); color:white; border:none; border-radius:0.8rem; cursor:pointer; box-shadow:0 2px 8px rgba(0,0,0,0.2); backdrop-filter:blur(4px);">🔔 종 설정</button>
+
+    <!-- 타이머 오버레이 -->
+    <div id="countdownOverlay">
+        <div class="countdown-box">
+            <h2 id="countdownTitle">1교시 준비 시간!</h2>
+            <div id="countdownNumber">20</div>
+
+        </div>
+    </div>
+
+    <script>
+        // 종 설정: 양수 = 정시보다 빠름, 음수 = 정시보다 늦음
+        // localStorage 저장값: 부호 포함 정수 (예: 38 = 38초 빠름, -15 = 15초 늦음)
+        // 기존 저장값(양수만)과 호환됩니다.
+        let bellOffsetSeconds = parseInt(localStorage.getItem('bellOffsetSeconds') ?? '38', 10);
+
+        function openBellSetting() {
+            const absVal = Math.abs(bellOffsetSeconds);
+            const dir = bellOffsetSeconds >= 0 ? 'early' : 'late';
+            document.getElementById('bellOffsetInput').value = absVal;
+            document.getElementById('bellDirectionSelect').value = dir;
+            updateBellPreview();
+            document.getElementById('bellSettingModal').style.display = 'flex';
+        }
+
+        function closeBellSetting() {
+            document.getElementById('bellSettingModal').style.display = 'none';
+        }
+
+        function updateBellPreview() {
+            const absVal = parseInt(document.getElementById('bellOffsetInput').value, 10) || 0;
+            const dir = document.getElementById('bellDirectionSelect').value;
+            // 빠름: 양수 offset, 늦음: 음수 offset
+            const offset = dir === 'early' ? absVal : -absVal;
+            const previewEl = document.getElementById('bellPreviewText');
+            // 예시: 9:00 수업 기준 (초 단위)
+            const baseSeconds = 9 * 3600;
+            // 종 울리는 시각 = 정시 - offset (offset 음수면 정시 이후)
+            const bellAt = baseSeconds - offset;
+            // 타이머 표시 시작 = 종 울리기 20초 전
+            const timerAt = bellAt - 20;
+            const fmt = (n) => String(Math.abs(n)).padStart(2, '0');
+            const toHMS = (s) => {
+                const h = Math.floor(s / 3600);
+                const m = Math.floor((s % 3600) / 60);
+                const sec = s % 60;
+                return `${fmt(h)}:${fmt(m)}:${fmt(sec)}`;
+            };
+            const dirLabel = offset > 0 ? `정시 ${absVal}초 전 ⏩` : offset < 0 ? `정시 ${absVal}초 후 ⏪` : '정시에 울림';
+            previewEl.innerHTML =
+                `📌 예시 (9:00 수업 기준)<br>` +
+                `⏰ 타이머 등장: <strong>${toHMS(timerAt)}</strong> (종 20초 전)<br>` +
+                `🔔 종 울림: <strong>${toHMS(bellAt)}</strong> (${dirLabel})`;
+        }
+
+        function saveBellSetting() {
+            const absVal = parseInt(document.getElementById('bellOffsetInput').value, 10);
+            if (isNaN(absVal) || absVal < 0 || absVal > 120) {
+                alert('0~120 사이의 숫자를 입력해주세요.');
+                return;
+            }
+            const dir = document.getElementById('bellDirectionSelect').value;
+            const signed = dir === 'early' ? absVal : -absVal;
+            bellOffsetSeconds = signed;
+            localStorage.setItem('bellOffsetSeconds', String(signed));
+            closeBellSetting();
+        }
+
+        // 모달 바깥 클릭 시 닫기
+        document.getElementById('bellSettingModal').addEventListener('click', function(e) {
+            if (e.target === this) closeBellSetting();
+        });
+        function toggleTimetable() {
+            const leftPanel = document.getElementById('timetablePanel');
+            const btn = document.getElementById('toggleCollapseBtn');
+            leftPanel.classList.toggle('collapsed');
+            
+            if(leftPanel.classList.contains('collapsed')) {
+                btn.innerHTML = '시간표 보기 ▶';
+                btn.style.background = '#1e90ff';
+                btn.style.boxShadow = '0 4px 8px rgba(30, 144, 255, 0.3)';
+            } else {
+                btn.innerHTML = '시간표 숨기기 ◀';
+                btn.style.background = '#ff6b81';
+                btn.style.boxShadow = '0 4px 8px rgba(255, 107, 129, 0.3)';
+            }
+        }
+
+        // 브라우저 탭 이름 동기화
+        function updateTitle() {
+            const h1Text = document.getElementById('pageTitleText').innerText.trim();
+            document.title = h1Text || '학급 성장 대시보드';
+            localStorage.setItem('classDashboardTitle', h1Text);
+        }
+        
+        function fetchWeatherAndAirAirQuality(lat, lon) {
+            fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current_weather=true`)
+                .then(res => res.json())
+                .then(data => {
+                    const temp = Math.round(data.current_weather.temperature);
+                    const code = data.current_weather.weathercode;
+                    document.getElementById('weatherIcon').innerText = getWeatherIcon(code);
+                    document.getElementById('weatherTemp').innerText = `${temp}°C`;
+                })
+                .catch(e => console.error(e));
+                
+            fetch(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lon}&current=pm10`)
+                .then(res => res.json())
+                .then(data => {
+                    const pm10 = data.current.pm10;
+                    let dustStatus = "좋음"; let dustIcon = "😊";
+                    if(pm10 > 30) { dustStatus = "보통"; dustIcon = "😐"; }
+                    if(pm10 > 80) { dustStatus = "나쁨"; dustIcon = "😷"; }
+                    if(pm10 > 150) { dustStatus = "매우 나쁨"; dustIcon = "🤢"; }
+                    document.getElementById('weatherDustIcon').innerText = dustIcon;
+                    document.getElementById('weatherDust').innerText = `미세먼지 ${dustStatus}`;
+                })
+                .catch(e => console.error(e));
+        }
+
+        function getWeatherIcon(code) {
+            if (code === 0) return '☀️'; 
+            if (code === 1 || code === 2 || code === 3) return '⛅';
+            if (code >= 45 && code <= 48) return '🌫️'; 
+            if (code >= 51 && code <= 67) return '🌧️'; 
+            if (code >= 71 && code <= 77) return '❄️'; 
+            if (code >= 80 && code <= 82) return '🚿'; 
+            if (code >= 95 && code <= 99) return '⚡'; 
+            return '🌎';
+        }
+
+        function initWeather() {
+            // 위치 권한 팝업을 띄우지 않기 위해 고정된 좌표(서울 마곡동 기준)를 사용합니다.
+            fetchWeatherAndAirAirQuality(37.5640, 126.8310);
+        }
+
+        // 시간표 데이터
+        let defaultTimetable = [
+            { id: 't1', period: '아침', type: 'morning', start: '08:40', end: '09:00', subject: '자습', content: '알림장 작성 및 아침 독서', pages: '', isBreak: false },
+            { id: 't2', period: '1교시', type: 'class', start: '09:00', end: '09:40', subject: '국어', content: '재미있는 이야기 읽기', pages: '34-37', isBreak: false },
+            { id: 't3', period: '쉬는', type: 'breaktime', start: '09:40', end: '09:50', subject: '', content: '화장실, 물 마시기', pages: '', isBreak: true },
+            { id: 't4', period: '2교시', type: 'class', start: '09:50', end: '10:30', subject: '수학', content: '도형의 특징 알아보기', pages: '22-25', isBreak: false },
+            { id: 't5', period: '쉬는', type: 'breaktime', start: '10:30', end: '10:40', subject: '', content: '다음 수업 준비', pages: '', isBreak: true },
+            { id: 't6', period: '3교시', type: 'class', start: '10:40', end: '11:15', subject: '사회', content: '우리 고장의 참모습', pages: '12-15', isBreak: false },
+            { id: 't7', period: '점심', type: 'lunchtime', start: '11:15', end: '12:05', subject: '', content: '질서 지켜 냠냠 급식 먹기', pages: '', isBreak: true },
+            { id: 't8', period: '쉬는', type: 'breaktime', start: '12:05', end: '12:10', subject: '', content: '양치질 및 자리 정돈', pages: '', isBreak: true },
+            { id: 't9', period: '4교시', type: 'class', start: '12:10', end: '12:50', subject: '과학', content: '동물의 한살이', pages: '40-43', isBreak: false },
+            { id: 't10',period: '쉬는', type: 'breaktime', start: '12:50', end: '13:00', subject: '', content: '바른 자세 만들기', pages: '', isBreak: true },
+            { id: 't11',period: '5교시', type: 'class', start: '13:00', end: '13:40', subject: '영어', content: '알파벳 송 부르기', pages: '10-11', isBreak: false },
+            { id: 't12',period: '쉬는', type: 'breaktime', start: '13:40', end: '13:50', subject: '', content: '하교 준비 및 청소', pages: '', isBreak: true },
+            { id: 't13',period: '6교시', type: 'class', start: '13:50', end: '14:30', subject: '체육', content: '신나는 체육관 활동', pages: '-', isBreak: false }
+        ];
+
+        let timetableData = defaultTimetable;
+        const savedData = localStorage.getItem('classTimetableData_v4') || localStorage.getItem('classTimetableData_v3');
+        if (savedData) {
+            try {
+                const parsed = JSON.parse(savedData);
+                timetableData = timetableData.map(defItem => {
+                    const savedItem = parsed.find(p => p.id === defItem.id);
+                    if(savedItem) {
+                        return { 
+                            ...defItem, 
+                            subject: savedItem.subject || '', 
+                            content: savedItem.content || '', 
+                            pages: savedItem.pages || '',
+                            showPages: savedItem.showPages !== undefined ? savedItem.showPages : true 
+                        };
+                    }
+                    return defItem;
+                });
+            } catch(e) {}
+        }
+
+        // 상황별 체크리스트 + 선생님 알림판 데이터
+        let situations = {
+            morning: { id: 'morning', icon: '☀️', title: '아침 자습', items: [
+                { checked: false, text: '👋 선생님께 인사했나요?' },
+                { checked: false, text: '🗑️ 주변 쓰레기를 주웠나요?' },
+                { checked: false, text: '📚 오늘 교과서를 서랍에 가져왔나요?' },
+                { checked: false, text: '📖 1교시 교과서를 폈나요?' },
+                { checked: false, text: '🤫 자리에 앉아 독서하고 있나요?' }
+            ]},
+            breaktime: { id: 'breaktime', icon: '🔔', title: '쉬는 시간', items: [
+                { checked: false, text: '📚 다음 시간 교과서를 폈나요?' },
+                { checked: false, text: '✏️ 연필을 뾰족하게 깎았나요?' },
+                { checked: false, text: '🚽 화장실에 다녀왔나요?' },
+                { checked: false, text: '💧 물을 마셨나요?' },
+                { checked: false, text: '🏃 뛰지 않고 안전하게 쉬었나요?' }
+            ]},
+            gohome: { id: 'gohome', icon: '✍️', title: '글씨 쓰기', items: [
+                { checked: false, text: '✏️ 연필을 뾰족하게 깎았나요?' },
+                { checked: false, text: '⭕ \'ㅇ\'을 동그랗게 썼나요?' },
+                { checked: false, text: '📏 획을 반듯하게 썼나요?' },
+                { checked: false, text: '〰️ 밑줄에 맞춰 바르게 썼나요?' },
+                { checked: false, text: '🧱 받침 위치를 맞게 썼나요?' }
+            ]},
+            examtime: { id: 'examtime', icon: '💯', title: '시험 시간', items: [
+                { checked: false, text: '🤐 말하지 않고 집중했나요?' },
+                { checked: false, text: '👀 내 시험지만 보고 있나요?' },
+                { checked: false, text: '✏️ 내 이름을 썼나요?' },
+                { checked: false, text: '✅ 모든 문제를 다 풀었나요?' },
+                { checked: false, text: '🤫 다 푼 뒤 조용히 책을 읽나요?' }
+            ]},
+            teacherNotice: { id: 'teacherNotice', icon: '📢', title: '선생님 안내', isNotice: true }
+        };
+
+        const savedSituations = localStorage.getItem('classSituations_v11');
+        if(savedSituations) {
+            try {
+                const parsedSits = JSON.parse(savedSituations);
+                for(let key in parsedSits) {
+                    if(situations[key] && !situations[key].isNotice) {
+                        situations[key].items = parsedSits[key].items;
+                    }
+                }
+            } catch(e) {}
+        }
+
+        let currentSituationKey = 'morning';
+        let lastAutoSwitchedId = null;
+
+        const timetableEl = document.getElementById('timetable');
+        const situationButtonsEl = document.getElementById('situationButtons');
+        const currentChecklistEl = document.getElementById('currentChecklist');
+        const currentBarEl = document.getElementById('currentBar');
+        const currentTextEl = document.getElementById('currentText');
+        const progressWrapperEl = document.getElementById('progressWrapper');
+        const noticeBoardEl = document.getElementById('noticeBoard');
+        const dateWidgetSpan = document.querySelector('#dateWidget span');
+        const clockTextEl = document.getElementById('clockText');
+
+        let lastRenderedMinute = null;
+
+        function updateClock() {
+            const now = new Date();
+            const h = now.getHours().toString().padStart(2, '0');
+            const m = now.getMinutes().toString().padStart(2, '0');
+            const s = now.getSeconds().toString().padStart(2, '0');
+            clockTextEl.innerText = `${h}:${m}:${s}`;
+
+            const adjustedNow = new Date(now.getTime());
+            const adjH = adjustedNow.getHours().toString().padStart(2, '0');
+            const adjM = adjustedNow.getMinutes().toString().padStart(2, '0');
+            const adjustedMinute = `${adjH}:${adjM}`;
+
+            if (lastRenderedMinute !== adjustedMinute) {
+                lastRenderedMinute = adjustedMinute;
+                if (typeof renderTimetable === 'function') renderTimetable();
+                if (typeof checkAutoSwitch === 'function') checkAutoSwitch();
+            }
+
+            if (typeof checkCountdownTimer === 'function') checkCountdownTimer(now);
+        }
+
+        let audioCtx = null;
+        let audioEnabled = false;
+
+        // 브라우저 자동 재생 정책(Autoplay Policy) 우회를 위해 화면 클릭 시 오디오 초기화
+        document.addEventListener('click', () => {
+            if (!audioEnabled) {
+                initAudio();
+            }
+        });
+
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+            audioEnabled = true;
+            
+            const btn = document.getElementById('soundToggle');
+            if (btn && btn.innerHTML.includes('🔇')) {
+                btn.innerHTML = '🔊 알림 소리 켜짐';
+                btn.style.background = '#2ed573';
+                btn.style.boxShadow = '0 4px 12px rgba(46, 213, 115, 0.4)';
+            }
+        }
+
+        function enableSound() {
+            initAudio();
+            setTimeout(() => { playWarningSound(); }, 100); // 상태 반영 후 테스트 소리 재생
+        }
+
+        function playWarningSound() {
+            try {
+                if (!audioCtx) return;
+                if (audioCtx.state === 'suspended') {
+                    audioCtx.resume();
+                }
+                
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(1000, audioCtx.currentTime);
+                gain.gain.setValueAtTime(0.8, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.4);
+                osc.start(audioCtx.currentTime);
+                osc.stop(audioCtx.currentTime + 0.4);
+            } catch (e) {
+                console.error('Audio play failed', e);
+            }
+        }
+
+        function checkCountdownTimer(now) {
+            let targetClass = null;
+            let secondsLeft = -1;
+            let titleText = "";
+            let nowSeconds = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+
+            // 점심시간 남은 시간 알림 (11:30부터 점심시간 종료시까지)
+            for (let slot of timetableData) {
+                if (slot.type === 'lunchtime') {
+                    let endParts = slot.end.split(':');
+                    let endSeconds = parseInt(endParts[0], 10) * 3600 + parseInt(endParts[1], 10) * 60;
+                    
+                    // 11시 30분 = 11 * 3600 + 30 * 60 = 41400초
+                    let startTime = 11 * 3600 + 30 * 60;
+                    
+                    if (nowSeconds >= startTime && nowSeconds < endSeconds) {
+                        targetClass = slot;
+                        secondsLeft = endSeconds - nowSeconds;
+                        titleText = "점심시간 남은 시간";
+                        break;
+                    }
+                }
+            }
+
+            // 위에서 점심시간 카운트다운에 해당하지 않는 경우, 쉬는 시간 카운트다운 체크
+            // 쉬는 시간: 오버레이로 다음 수업까지 남은 시간 표시 + 10초 전 경고음
+            if (!targetClass) {
+                for (let i = 0; i < timetableData.length; i++) {
+                    let slot = timetableData[i];
+                    if (slot.type === 'breaktime' || slot.type === 'morning') {
+                        let startParts = slot.start.split(':');
+                        let endParts = slot.end.split(':');
+                        let breakStartSeconds = parseInt(startParts[0], 10) * 3600 + parseInt(startParts[1], 10) * 60;
+                        let breakEndSeconds = parseInt(endParts[0], 10) * 3600 + parseInt(endParts[1], 10) * 60;
+
+                        // 실제 종 울리는 시각 = 정시 - bellOffsetSeconds (빠르면 양수, 늦으면 음수)
+                        let bellSeconds = breakEndSeconds - bellOffsetSeconds;
+
+                        // morning 슬롯은 종 울리기 5분 전부터만 표시
+                        let displayStartSeconds = slot.type === 'morning' ? bellSeconds - 5 * 60 : breakStartSeconds;
+
+                        if (nowSeconds >= displayStartSeconds && nowSeconds < bellSeconds) {
+                            let nextClass = null;
+                            for (let j = i + 1; j < timetableData.length; j++) {
+                                if (timetableData[j].type === 'class') {
+                                    nextClass = timetableData[j];
+                                    break;
+                                }
+                            }
+                            if (nextClass) {
+                                targetClass = nextClass;
+                                secondsLeft = bellSeconds - nowSeconds;
+                                titleText = `${nextClass.period} 시작까지`;
+                                if (secondsLeft <= 5 && secondsLeft > 0) {
+                                    playWarningSound();
+                                }
+                            }
+                            break;
+                        }
+                    }
+                }
+            }
+
+            const overlay = document.getElementById('countdownOverlay');
+            if (targetClass) {
+                document.getElementById('countdownTitle').innerText = titleText;
+                
+                const numberEl = document.getElementById('countdownNumber');
+                if (secondsLeft >= 60) {
+                    let m = Math.floor(secondsLeft / 60);
+                    let s = secondsLeft % 60;
+                    numberEl.innerText = `${m}분 ${s}초`;
+                    numberEl.style.fontSize = '8rem'; // 글자가 길어지므로 크기 축소
+                } else {
+                    numberEl.innerText = secondsLeft;
+                    numberEl.style.fontSize = '15rem'; // 기존 15rem 복구
+                }
+                
+                // 10초 이하일 때 알림 소리 재생
+                if (secondsLeft <= 5 && secondsLeft > 0) {
+                    playWarningSound();
+                }
+
+                if (overlay.style.display !== 'flex') {
+                    overlay.style.display = 'flex';
+                }
+                
+                numberEl.classList.remove('pulse-anim');
+                void numberEl.offsetWidth; 
+                numberEl.classList.add('pulse-anim');
+            } else {
+                if (overlay) overlay.style.display = 'none';
+            }
+        }
+
+        function updateDate() {
+            const now = new Date();
+            const month = now.getMonth() + 1;
+            const date = now.getDate();
+            const days = ['일', '월', '화', '수', '목', '금', '토'];
+            dateWidgetSpan.innerText = `${month}.${date} (${days[now.getDay()]})`;
+        }
+
+        function saveEdits() {
+            document.querySelectorAll('.time-slot').forEach(slotEl => {
+                const id = slotEl.dataset.id;
+                if (!id) return;
+                const subjectEl = slotEl.querySelector('.slot-subject');
+                const contentEl = slotEl.querySelector('.slot-content');
+                const pagesEl = slotEl.querySelector('.slot-pages');
+                
+                const item = timetableData.find(t => t.id === id);
+                if(item) {
+                    if(subjectEl) item.subject = subjectEl.innerText.trim();
+                    if(contentEl) item.content = contentEl.innerText.trim();
+                    if(pagesEl) item.pages = pagesEl.innerText.trim();
+                }
+            });
+            localStorage.setItem('classTimetableData_v4', JSON.stringify(timetableData));
+        }
+
+        function toggleSlotPages(id, isChecked) {
+            const item = timetableData.find(t => t.id === id);
+            if(item) {
+                item.showPages = isChecked;
+                saveEdits(); 
+                renderTimetable();
+            }
+        }
+
+        function saveSituations() {
+            localStorage.setItem('classSituations_v11', JSON.stringify(situations));
+        }
+
+        function saveNotice() {
+            const text = document.getElementById('noticeInput').value;
+            localStorage.setItem('classNoticeBoard_v1', text);
+        }
+
+        function renderTimetable() {
+            const now = new Date();
+            // 정시 기준으로 계산합니다. 시간을 앞당기지 않습니다.
+            const currentTimeStr = now.getHours().toString().padStart(2, '0') + ':' + now.getMinutes().toString().padStart(2, '0');
+            const isThursday = now.getDay() === 4; 
+            
+            timetableEl.innerHTML = timetableData.map((slot, index) => {
+                if (slot.type === 'morning') return '';
+                if (slot.type === 'breaktime') return '';
+                if (slot.period === '6교시' && !isThursday) return '';
+                
+                if (slot.type === 'lunchtime') {
+                    let isLunchActive = (currentTimeStr >= slot.start && currentTimeStr < slot.end) ? 'active' : '';
+                    return `
+                        <div class="lunch-banner ${isLunchActive}" data-id="${slot.id}">
+                            🍱 점심시간 (${slot.start} - ${slot.end})
+                        </div>
+                    `;
+                }
+
+                let visualStart = slot.start;
+                let isPreparing = false;
+                if (index > 0 && timetableData[index-1].type === 'breaktime') {
+                    visualStart = timetableData[index-1].start;
+                    if (currentTimeStr >= visualStart && currentTimeStr < slot.start) {
+                        isPreparing = true;
+                    }
+                }
+
+                let isActiveClass = '';
+                if (currentTimeStr >= visualStart && currentTimeStr < slot.end) {
+                    isActiveClass = 'active';
+                    if (isPreparing) isActiveClass += ' preparing';
+                }
+                
+                let isPagesVisible = slot.showPages !== false;
+                let pagesHtml = '';
+                if (isPagesVisible) {
+                    let pageText = slot.pages ? slot.pages.replace(/쪽/g, '').trim() : '';
+                    pagesHtml = `<div class="slot-pages-wrap">📖 <span class="slot-pages editable-text" contenteditable="true" onblur="saveEdits()">${pageText}</span>쪽</div>`;
+                }
+
+                return `
+                    <div class="time-slot ${isActiveClass}" data-id="${slot.id}">
+                        <div class="slot-period">${slot.period}</div>
+                        <div class="slot-time">${slot.start}<br>~<br>${slot.end}</div>
+                        <div class="slot-subject editable-text" contenteditable="true" onblur="saveEdits()">${slot.subject}</div>
+                        ${pagesHtml}
+                        <label class="per-slot-toggle" title="쪽수 표시 켜고 끄기">
+                            <input type="checkbox" onchange="toggleSlotPages('${slot.id}', this.checked)" ${isPagesVisible ? 'checked' : ''}>
+                            📖
+                        </label>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderSituationButtons() {
+            situationButtonsEl.innerHTML = Object.keys(situations).map(key => {
+                const isActive = key === currentSituationKey ? 'active' : '';
+                const sit = situations[key];
+                return `<button class="sit-btn ${isActive}" onclick="changeSituation('${key}')">${sit.icon} ${sit.title}</button>`;
+            }).join('');
+        }
+
+        function changeSituation(key) {
+            currentSituationKey = key;
+            renderSituationButtons();
+
+            if (situations[key].isNotice) {
+                // 알림판 렌더링
+                progressWrapperEl.style.display = 'none';
+                currentChecklistEl.style.display = 'none';
+                noticeBoardEl.style.display = 'flex';
+            } else {
+                // 일반 체크리스트 렌더링
+                progressWrapperEl.style.display = 'block';
+                currentChecklistEl.style.display = 'flex';
+                noticeBoardEl.style.display = 'none';
+                renderChecklist();
+                updateProgress();
+            }
+        }
+
+        function checkAutoSwitch() {
+            const now = new Date();
+            // 정시 기준으로 계산합니다. 시간을 앞당기지 않습니다.
+            const currentTimeStr = now.getHours().toString().padStart(2, '0') + ':' + now.getMinutes().toString().padStart(2, '0');
+            const activeSlot = timetableData.find(slot => currentTimeStr >= slot.start && currentTimeStr < slot.end);
+            
+            if (activeSlot && activeSlot.id !== lastAutoSwitchedId) {
+                const mappedKey = activeSlot.type;
+                if (mappedKey && situations[mappedKey]) {
+                    // 단, 선생님이 임의로 Notice 모드 켜놓은 상태에서 자동으로 바뀌는 것을 막을지 결정 (보통은 시간에 맞게 바뀌는 것이 맞음)
+                    changeSituation(mappedKey);
+                } else if (currentTimeStr >= '14:30') {
+                    changeSituation('gohome');
+                }
+                lastAutoSwitchedId = activeSlot.id;
+            }
+        }
+
+        function renderChecklist() {
+            const currentItems = situations[currentSituationKey].items;
+            currentChecklistEl.innerHTML = currentItems.map((item, index) => {
+                const isActive = item.checked ? 'active' : '';
+                return `
+                    <div class="check-item ${isActive}" onclick="toggleCheck(${index})">
+                        <div class="checkbox"><span class="check-icon">✓</span></div>
+                        <span class="check-label">${item.text}</span>
+                        <span class="delete-btn" onclick="deleteCheckItem(event, ${index})" title="이 항목 삭제">지우기</span>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function toggleCheck(index) {
+            const currentItems = situations[currentSituationKey].items;
+            currentItems[index].checked = !currentItems[index].checked;
+            renderChecklist();
+            updateProgress();
+        }
+
+        function deleteCheckItem(event, index) {
+            event.stopPropagation(); 
+            const currentItems = situations[currentSituationKey].items;
+            if(confirm('이 항목을 정말 삭제할까요? 🗑️')) {
+                currentItems.splice(index, 1);
+                saveSituations();
+                renderChecklist();
+                updateProgress();
+            }
+        }
+
+
+
+        document.addEventListener('keydown', function(e) {
+            if (e.target.classList.contains('editable-text') || e.target.id === 'pageTitleText') {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    e.target.blur();
+                }
+            }
+        });
+
+        function celebrationEffect() {
+            confetti({ particleCount: 150, spread: 70, origin: { y: 0.6 }, colors: ['#1e90ff', '#ff9e2c', '#2ed573', '#ff6b81'] });
+        }
+
+        function updateProgress() {
+            const currentItems = situations[currentSituationKey].items;
+            const checkedCount = currentItems.filter(item => item.checked).length;
+            const totalCount = currentItems.length;
+            const percentage = totalCount > 0 ? Math.round((checkedCount / totalCount) * 100) : 0;
+
+            let gradientStr = 'linear-gradient(90deg, #1e90ff 0%, #70a1ff 100%)';
+            if (percentage === 100) gradientStr = 'linear-gradient(90deg, #2ed573 0%, #7bed9f 100%)';
+
+            currentBarEl.style.width = `${percentage}%`;
+            currentBarEl.style.background = gradientStr;
+            currentTextEl.innerText = `${percentage}%`;
+
+            if (percentage === 100 && totalCount > 0) setTimeout(() => celebrationEffect(), 400);
+        }
+
+        // --- 초기화 ---
+        function init() {
+            // 알림 소리 자동 활성화 (페이지 로드 시 바로 켜짐)
+            initAudio();
+            const savedTitle = localStorage.getItem('classDashboardTitle');
+            if (savedTitle) {
+                document.getElementById('pageTitleText').innerText = savedTitle;
+                document.title = savedTitle;
+            }
+
+            const savedNoticeText = localStorage.getItem('classNoticeBoard_v1');
+            if (savedNoticeText) {
+                document.getElementById('noticeInput').value = savedNoticeText;
+            }
+
+            updateClock();
+            updateDate();
+            renderTimetable();
+            initWeather(); 
+            
+            const now = new Date();
+            // 정시 기준으로 계산합니다. 시간을 앞당기지 않습니다.
+            const currentTimeStr = now.getHours().toString().padStart(2, '0') + ':' + now.getMinutes().toString().padStart(2, '0');
+            const activeSlot = timetableData.find(slot => currentTimeStr >= slot.start && currentTimeStr < slot.end);
+            if (activeSlot && activeSlot.type && situations[activeSlot.type]) {
+                currentSituationKey = activeSlot.type;
+                lastAutoSwitchedId = activeSlot.id;
+            } else if (currentTimeStr >= '14:30') {
+                currentSituationKey = 'gohome';
+            }
+            
+            renderSituationButtons();
+            
+            if (situations[currentSituationKey].isNotice) {
+                changeSituation(currentSituationKey);
+            } else {
+                changeSituation(currentSituationKey); // 내부에서 renderChecklist()와 progress 바 자동 정리됨
+            }
+
+            setInterval(() => { updateClock(); updateDate(); }, 1000); 
+            setInterval(() => { initWeather(); }, 30 * 60 * 1000); 
+        }
+
+        init();
+
+    </script>
+</body>
+</html>
